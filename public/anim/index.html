@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Anim</title>
+
+    <style>
+        html,
+        body {
+            margin: 0;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+        }
+
+        /* canvas 全屏 */
+        #c {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* 参数面板（默认隐藏，调参把 display:none 去掉） */
+        .ui_animation {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 10;
+            width: 320px;
+            max-height: calc(100vh - 24px);
+            overflow: auto;
+            padding: 12px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, .6);
+            color: #fff;
+            font: 12px/1.4 system-ui, -apple-system, Segoe UI, Roboto, Arial;
+            backdrop-filter: blur(8px);
+        }
+
+        .ui_animation label {
+            display: block;
+            margin: 10px 0;
+        }
+
+        .ui_animation input[type="range"] {
+            width: 100%;
+        }
+
+        .mono {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        .sep {
+            display: block;
+            height: 1px;
+            background: rgba(255, 255, 255, .15);
+            margin: 10px 0;
+        }
+
+        .small {
+            opacity: .9;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- ✅ WebGL 需要的 canvas -->
+    <canvas id="c"></canvas>
+
+    <!-- ✅ WebGL 脚本需要的所有控件（默认隐藏） -->
+    <div class="ui_animation" style="display:none">
+        <label>呼吸模式
+            <select id="bMode">
+                <option value="0" selected>噪声</option>
+                <option value="1">径向波</option>
+                <option value="2">螺旋扫波</option>
+                <option value="3">双轴交错</option>
+                <option value="4">分组错相</option>
+            </select>
+        </label>
+
+        <label>格子边长
+            <input id="cell" type="range" min="12" max="120" step="1" />
+            <span class="mono" id="cellv"></span> px
+        </label>
+        <label>横间隔
+            <input id="gapX" type="number" min="0" max="240" step="1" />
+            <span class="mono">px</span>
+        </label>
+        <label>纵间隔
+            <input id="gapY" type="number" min="0" max="240" step="1" />
+            <span class="mono">px</span>
+        </label>
+        <label>比例
+            <input id="scale" type="range" min="0.25" max="3" step="0.01" />
+            <span class="mono" id="scalev"></span> ×
+        </label>
+
+        <label>最小（0~1）
+            <input id="minS" type="range" min="0" max="1" step="0.01" />
+            <span class="mono" id="minSv"></span>
+        </label>
+        <label>最大（0~2）
+            <input id="maxS" type="range" min="0" max="2" step="0.01" />
+            <span class="mono" id="maxSv"></span>
+        </label>
+        <label>呼吸时长
+            <input id="period" type="range" min="1.5" max="10" step="0.1" />
+            <span class="mono" id="periodv"></span> s
+        </label>
+        <label><input id="breath" type="checkbox" /> 开启呼吸</label>
+
+        <label>圆角 n
+            <input id="nPow" type="range" min="2" max="12" step="0.1" />
+            <span class="mono" id="nPowv"></span>
+        </label>
+        <label>粘连 k（0~1·节距比）
+            <input id="kFac" type="range" min="0" max="0.7" step="0.01" />
+            <span class="mono" id="kFacv"></span>
+        </label>
+
+        <span class="sep"></span>
+
+        <label class="small">径向·波长(格)
+            <input id="radLenU" type="range" min="2" max="60" step="1" />
+            <span class="mono" id="radLenUv"></span>
+        </label>
+
+        <label class="small">螺旋·圈数系数
+            <input id="spiTurns" type="range" min="0" max="8" step="0.1" />
+            <span class="mono" id="spiTurnsv"></span>
+        </label>
+        <label class="small">螺旋·径向波长(格)
+            <input id="spiLenU" type="range" min="2" max="60" step="1" />
+            <span class="mono" id="spiLenUv"></span>
+        </label>
+
+        <label class="small">双轴·X波长(格)
+            <input id="crossLenXU" type="range" min="2" max="60" step="1" />
+            <span class="mono" id="crossLenXUv"></span>
+        </label>
+        <label class="small">双轴·Y波长(格)
+            <input id="crossLenYU" type="range" min="2" max="60" step="1" />
+            <span class="mono" id="crossLenYUv"></span>
+        </label>
+
+        <label class="small">分组·组尺寸(格)
+            <input id="groupSizeU" type="range" min="1" max="20" step="1" />
+            <span class="mono" id="groupSizeUv"></span>
+        </label>
+        <label class="small">分组·相位抖动
+            <input id="groupPhaseJit" type="range" min="0" max="1" step="0.01" />
+            <span class="mono" id="groupPhaseJitv"></span>
+        </label>
+
+        <span class="sep"></span>
+
+        <label class="small">噪声尺度(格)
+            <input id="noiseScaleU" type="range" min="1" max="40" step="1" />
+            <span class="mono" id="noiseScaleUv"></span>
+        </label>
+        <label class="small">噪声速度(格/s)
+            <input id="noiseSpeedU" type="range" min="0" max="5" step="0.01" />
+            <span class="mono" id="noiseSpeedUv"></span>
+        </label>
+        <label class="small">噪声角度°
+            <input id="noiseDeg" type="range" min="0" max="360" step="1" />
+            <span class="mono" id="noiseDegv"></span>
+        </label>
+        <label class="small">噪声阶数
+            <input id="noiseOct" type="range" min="1" max="4" step="1" />
+            <span class="mono" id="noiseOctv"></span>
+        </label>
+
+        <span class="sep"></span>
+
+        <label>形变强度
+            <input id="shapeAmp" type="range" min="0" max="1.2" step="0.01" />
+            <span class="mono" id="shapeAmpv"></span>
+        </label>
+        <label>弹性k
+            <input id="springK" type="range" min="2" max="60" step="1" />
+            <span class="mono" id="springKv"></span>
+        </label>
+        <label>阻尼d
+            <input id="damp" type="range" min="0" max="6.6" step="0.05" />
+            <span class="mono" id="dampv"></span>
+        </label>
+        <label>张力t
+            <input id="tension" type="range" min="0" max="56" step="0.05" />
+            <span class="mono" id="tensionv"></span>
+        </label>
+        <label>笔刷半径
+            <input id="brushR" type="range" min="10" max="240" step="1" />
+            <span class="mono" id="brushRv"></span> px
+        </label>
+        <label>笔刷力度
+            <input id="brushF" type="range" min="50" max="3000" step="10" />
+            <span class="mono" id="brushFv"></span>
+        </label>
+        <label>场步长
+            <input id="fieldStep" type="range" min="6" max="32" step="1" />
+            <span class="mono" id="fieldStepv"></span> px
+        </label>
+
+        <span class="sep"></span>
+
+        <label><input id="isoScale" type="checkbox" /> 各向同性缩放</label>
+        <label><input id="full9" type="checkbox" /> 全量防裁切（9邻居）</label>
+        <label>屏外延伸
+            <input id="marginP" type="range" min="0" max="4" step="0.25" />
+            <span class="mono" id="marginPv"></span> ×节距
+        </label>
+
+        <span class="sep"></span>
+
+        <label><input id="useSpeed" type="checkbox" /> 启用速度驱动</label>
+        <label class="small">速度EMA τ
+            <input id="vTau" type="range" min="0" max="0.6" step="0.01" />
+            <span class="mono" id="vTauv"></span> s
+        </label>
+        <label class="small">速度上限
+            <input id="vMax" type="number" min="10" max="20000" step="10" />
+            <span class="mono">px/s</span>
+        </label>
+        <label class="small">当前速度 <span class="mono" id="speedv">0</span> px/s</label>
+        <label>k系数 <input id="kCoef" type="number" step="0.001" /></label>
+        <label>d系数 <input id="dCoef" type="number" step="0.001" /></label>
+        <label>t系数 <input id="tCoef" type="number" step="0.001" /></label>
+        <label>半径系数 <input id="rCoef" type="number" step="0.01" /></label>
+        <label>力度系数 <input id="fCoef" type="number" step="0.1" /></label>
+
+        <span class="sep"></span>
+
+        <label>最大放大
+            <input id="inflMax" type="range" min="0" max="1.5" step="0.01" />
+            <span class="mono" id="inflMaxv"></span> ×
+        </label>
+        <label>放大响应
+            <input id="inflResp" type="range" min="0" max="3" step="0.01" />
+            <span class="mono" id="inflRespv"></span>
+        </label>
+        <label>放大恢复速率
+            <input id="inflDecay" type="range" min="0" max="4" step="0.01" />
+            <span class="mono" id="inflDecayv"></span> /s
+        </label>
+        <label>放大速度参考 vRef
+            <input id="inflVRef" type="number" min="50" max="20000" step="10" />
+            <span class="mono">px/s</span>
+        </label>
+        <label>速度阈值 vDead
+            <input id="inflVDead" type="number" min="0" max="2000" step="10" />
+            <span class="mono">px/s</span>
+        </label>
+
+        <span class="sep"></span>
+
+        <label>位移上限·基值
+            <input id="capBase" type="range" min="0" max="2" step="0.01" />
+            <span class="mono" id="capBasev"></span> ×节距
+        </label>
+        <label>位移上限·速度系数
+            <input id="capK" type="range" min="0" max="3" step="0.01" />
+            <span class="mono" id="capKv"></span>
+        </label>
+        <label>重入消抖
+            <input id="reentryMs" type="number" min="0" max="1000" step="10" />
+            <span class="mono">ms</span>
+        </label>
+
+        <span class="sep"></span>
+        <label>Logo最小 ×
+            <input id="logoMinS" type="range" min="0" max="2" step="0.01" />
+            <span class="mono" id="logoMinSv"></span>
+        </label>
+        <label>Logo最大 ×
+            <input id="logoMaxS" type="range" min="0" max="2" step="0.01" />
+            <span class="mono" id="logoMaxSv"></span>
+        </label>
+
+        <span class="sep"></span>
+        <label>透镜柔边
+            <input id="lensFeather" type="range" min="0" max="0.6" step="0.01" />
+            <span class="mono" id="lensFeatherv"></span> ×R
+        </label>
+    </div>
+
+    <!-- ✅ 最后加载你的 WebGL 动画脚本 -->
+    <script src="./animation.js?v=20260211-ma"></script>
+</body>
+
+</html>
